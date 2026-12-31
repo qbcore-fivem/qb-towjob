@@ -1,6 +1,12 @@
 local QBCore = exports['qb-core']:GetCoreObject()
 local PaymentTax = 15
 local Bail = {}
+local LoadedVehicles = {}
+local JobsDone = {}
+
+local function getDropoffDistance(coords)
+    return #(coords - Config.Locations['dropoff'].coords)
+end
 
 RegisterNetEvent('qb-tow:server:DoBail', function(bool, vehInfo)
     local src = source
@@ -41,6 +47,7 @@ RegisterNetEvent('qb-tow:server:nano', function(vehNetID)
     if Player.PlayerData.job.name ~= 'tow' or dist > 11.0 then
         return DropPlayer(src, Lang:t('info.skick'))
     end
+    LoadedVehicles[Player.PlayerData.citizenid] = getDropoffDistance(targetVehicleCoords) > 25.0
     local chance = math.random(1, 100)
     if chance < 26 then
         exports['qb-inventory']:AddItem(src, 'cryptostick', 1, false, false, 'qb-tow:server:nano')
@@ -48,7 +55,17 @@ RegisterNetEvent('qb-tow:server:nano', function(vehNetID)
     end
 end)
 
-RegisterNetEvent('qb-tow:server:11101110', function(drops)
+RegisterNetEvent('qb-tow:server:deliverVehicle', function()
+    local src = source
+    local Player = QBCore.Functions.GetPlayer(src)
+    if not Player then return end
+    local citizenid = Player.PlayerData.citizenid
+    if not LoadedVehicles[citizenid] or getDropoffDistance(GetEntityCoords(GetPlayerPed(src))) > 50.0 then return end
+    LoadedVehicles[citizenid] = nil
+    JobsDone[citizenid] = (JobsDone[citizenid] or 0) + 1
+end)
+
+RegisterNetEvent('qb-tow:server:11101110', function()
     local src = source
     local Player = QBCore.Functions.GetPlayer(src)
     if not Player then return end
@@ -57,7 +74,9 @@ RegisterNetEvent('qb-tow:server:11101110', function(drops)
     if Player.PlayerData.job.name ~= 'tow' or #(playerCoords - vector3(Config.Locations['main'].coords.x, Config.Locations['main'].coords.y, Config.Locations['main'].coords.z)) > 6.0 then
         return DropPlayer(src, Lang:t('info.skick'))
     end
-    drops = tonumber(drops)
+    local drops = JobsDone[Player.PlayerData.citizenid]
+    if not drops then return end
+    JobsDone[Player.PlayerData.citizenid] = nil
     local bonus = 0
     local DropPrice = math.random(150, 170)
     if drops > 5 then
